@@ -1,5 +1,8 @@
 # Agent skills
 
+[![skills.sh](https://skills.sh/b/rainearii/agent-skills)](https://skills.sh/rainearii/agent-skills)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-tip-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/rainearii)
+
 Skills for Claude Code and other agents that read SKILL.md. Written by Raine with Claude Code.
 
 | Skill | What it does |
