@@ -1,0 +1,27 @@
+# Agent skills
+
+Skills for Claude Code and other agents that read SKILL.md. Written by Raine with Claude Code.
+
+| Skill | What it does |
+|---|---|
+| [arr-library-audit](skills/arr-library-audit) | Finds missing episodes, untracked torrents and orphan files in a Sonarr/Radarr/Deluge/Plex setup, and imports files into Sonarr or Radarr. |
+| [renpy-replay-gallery](skills/renpy-replay-gallery) | Adds or repairs a scene replay gallery in a Ren'Py game you have installed. |
+
+## Install
+
+```
+npx skills add rainearii/agent-skills
+```
+
+Or copy a folder from `skills/` into your agent's skills directory.
+
+Each skill has a `tests/` folder you can run before using it.
+
+## Support
+
+If a skill saves you time, you can tip on Ko-fi: https://ko-fi.com/rainearii
+
+arr-library-audit is also on Agensi, where buying it is another way to tip:
+https://agensi.io/skills/arr-library-audit-missing-episodes-and-orphans
+
+MIT license.
