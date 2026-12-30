@@ -1,15 +1,17 @@
 """Import files into Sonarr or Radarr, and check the files really arrived.
 
-  manual_import.py sonarr|radarr PATH... [--mode copy|move] [--force] [--confirm]
+  manual_import.py sonarr|radarr PATH... [--mode copy|move] [--force] [--episode-ids ID,ID] [--confirm]
 
 Without --confirm it only lists what the app would import and why it rejects the rest.
 With --confirm it submits one ManualImport command, waits for it, then re-reads every episode or
-movie and reports submitted vs imported: a "completed" command is not proof the file landed. A target counts as imported only when its
-file id changed, so importing over an existing file is checked too.
+movie and reports submitted vs imported: the command's own status is not proof either way. A target counts as
+imported only when its file id changed, so importing over an existing file is checked too.
 Files the app rejects (not an upgrade, sample, ...) are skipped unless --force, which submits them anyway, like
 ticking them in the app's own Manual Import screen; a file with no matching series/episode or movie is never sent.
 Pass file paths (as the app sees them), not a big download folder; a huge folder can time out. For a season pack
 pass the pack's own folder: Sonarr only marks files seasonPack (custom formats score on it) when it scans the folder.
+--episode-ids maps ONE Sonarr file to the episodes you name (ids from GET episode?seriesId=), for double episodes
+and names the parser gets wrong. It replaces Sonarr's own mapping; rejections still need --force.
 --mode copy hardlinks when the app allows it, so a torrent keeps seeding; move is for files no client uses.
 """
 import argparse, os, sys, time, urllib.parse
@@ -41,6 +43,17 @@ def target_ok(app, it):
     return bool(it.get('episodes') and it.get('series')) if app == 'sonarr' else bool(it.get('movie'))
 
 
+def map_episodes(items, ids):
+    """Point the single candidate at the given episode ids (all from one series)."""
+    if len(items) != 1:
+        sys.exit(f'--episode-ids needs exactly one file, got {len(items)}')
+    eps = [arr.sonarr(f'episode/{i}') for i in ids]
+    if len({e['seriesId'] for e in eps}) != 1:
+        sys.exit('--episode-ids: the episodes belong to different series')
+    print('MAP\t' + ', '.join(f"S{e['seasonNumber']:02}E{e['episodeNumber']:02} {e['title']}" for e in eps))
+    items[0].update(series={'id': eps[0]['seriesId']}, episodes=eps)
+
+
 def file_ids(app, f):
     """Current file id per target (0 = no file). Compared before/after, so importing over an existing
     file only counts when the file id changed."""
@@ -60,10 +73,16 @@ def main():
     ap.add_argument('paths', nargs='+')
     ap.add_argument('--mode', choices=['copy', 'move'], default='copy')
     ap.add_argument('--force', action='store_true', help='also submit files the app rejects')
+    ap.add_argument('--episode-ids', type=lambda s: [int(i) for i in s.split(',')], help='sonarr, one file only')
     ap.add_argument('--confirm', action='store_true')
     a = ap.parse_args()
+    if a.episode_ids and a.app != 'sonarr':
+        ap.error('--episode-ids is for sonarr')
+    items = list(candidates(a.app, a.paths))
+    if a.episode_ids:
+        map_episodes(items, a.episode_ids)
     good = []
-    for it in candidates(a.app, a.paths):
+    for it in items:
         why = '; '.join(r.get('reason', str(r)) for r in it.get('rejections', []))
         if not target_ok(a.app, it):
             print(f"REJECT\t{it['path']}\t{why or 'no matching series/episode or movie'}")

@@ -7,7 +7,7 @@ Skills for Claude Code and other agents that read SKILL.md. Written by Raine wit
 
 | Skill | What it does |
 |---|---|
-| [arr-library-audit](skills/arr-library-audit) | Finds missing episodes, untracked torrents and orphan files in a Sonarr/Radarr/Deluge/Plex setup, and imports files into Sonarr or Radarr. |
+| [arr-library-audit](skills/arr-library-audit) | Finds missing episodes, untracked torrents and orphan files in a Sonarr/Radarr/Deluge/Plex setup, imports files into Sonarr or Radarr, and clears stuck Sonarr queue rows. |
 | [plex-admin](skills/plex-admin) | Manages Plex Home user access, friend invites and playlists, and makes posters and backgrounds for shows Plex has no metadata for. |
 | [renpy-replay-gallery](skills/renpy-replay-gallery) | Adds or repairs a scene replay gallery in a Ren'Py game you have installed. |
 

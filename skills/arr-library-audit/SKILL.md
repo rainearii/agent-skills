@@ -1,6 +1,6 @@
 ---
 name: arr-library-audit
-description: Audit a Sonarr/Radarr + Deluge + Plex media stack. Find series with missing episodes, pick the season pack that needs the fewest new bytes given files you already hold and seed it from hardlinks, find torrents the arrs don't track, find files on disk that no torrent and no Plex library uses, import what is worth keeping and delete junk only after approval. Triggers on "missing episodes", "which pack should I grab", "untracked torrents", "orphan files", "Deluge cleanup", "recover disk space", "import into Sonarr/Radarr".
+description: Audit a Sonarr/Radarr + Deluge + Plex media stack. Find series with missing episodes, pick the season pack that needs the fewest new bytes given files you already hold and seed it from hardlinks, find torrents the arrs don't track, find files on disk that no torrent and no Plex library uses, import what is worth keeping, clear stuck Sonarr queue rows and delete junk only after approval. Triggers on "missing episodes", "which pack should I grab", "untracked torrents", "orphan files", "Deluge cleanup", "recover disk space", "import into Sonarr/Radarr", "Sonarr queue stuck", "import blocked".
 ---
 
 # Arr library audit (Sonarr / Radarr / Deluge / Plex)
@@ -28,11 +28,14 @@ For one-off calls from Python: `cd scripts; python3 -c "import arr; arr.deluge_l
 - Delete only from a saved path list, and re-check existence and link count right before each `rm`.
 - Never deselect files inside a private-tracker torrent; it hurts your ratio standing. Pick a different pack instead.
 - Removing a whole series from Sonarr is its own decision: count what would go, then ask.
+- Ask before grabbing a download, importing over an existing file, or changing an app's settings.
 - An import is done when the episode or movie has a file, not when the command says "completed".
 
 ## 1. Series missing episodes
 `python3 scripts/arr.py missing` prints missing count, title and the aired, monitored episodes without a file
 (first 20 per series).
+Searches are not free: an anime series can send 5-15 indexer queries for one search, and Sonarr pauses an indexer
+that hits its hourly limit. Search one season at a time.
 Before downloading anything, look for the episode in what you already have: torrent client files and loose
 files on disk (Sonarr's `GET parse?title=` names a release; it can return null).
 
@@ -89,23 +92,51 @@ marks files `seasonPack` only when it scans that folder, and custom formats such
   Files with no matching series/episode or movie are never sent.
 - Radarr: add the movie first (`movie/lookup?term=`, then `POST movie` with quality profile, root folder,
   monitored). Call `manualimport` without `movieId`; with it Radarr returns the movie's existing file.
-- Files the parser can't map (odd names, specials) need episode IDs set by hand. A single episode split
-  into several files can't be imported.
+- One file holding two episodes, or a name the parser gets wrong: take the ids from
+  `python3 scripts/arr.py get sonarr 'episode?seriesId=<id>'`, then
+  `manual_import.py sonarr FILE --episode-ids 101,102` previews; add `--confirm` to import. One file per run, so a
+  mapped file may lose its season pack score. FILE is the torrent's copy, also when one of its episodes already has
+  a file: the import replaces that file, so ask first. It prints the episodes it mapped; check the
+  video itself first (title cards, runtime). Cartoons are often numbered per full episode in a pack and per segment
+  in Sonarr, so file E02 can be S01E03 and S01E04. While you map a pack by hand, move it to another
+  Deluge label so Sonarr doesn't import it with the wrong numbers: `arr.deluge('label.add', ['manual'])` once, then
+  `arr.deluge('label.set_torrent', [hash, 'manual'])`. Its queue rows go away, and it can keep that label.
+- Call `manualimport` without `seriesId`; with it Sonarr returns the existing library file.
+- Sonarr can report the command as "failed" after the files did import. Go by the script's "imported M" line.
+  If M is lower than N, read Sonarr's log before trying the NOT IMPORTED files again.
+- For Plex to show both halves of a double episode the file must be named `S01E01-E02`, not `S01E01-02`: set
+  Multi Episode Style to Prefixed Range (Sonarr Settings > Media Management; it applies to every series, so ask
+  first), then rename that series from its page.
+- A single episode split into several files can't be imported.
+- A WEB-DL grabbed before the film's digital release may be a different film. Compare the file's runtime
+  (`mediaInfo.runTime`) with the movie's.
 
-## 6. Delete (after approval only)
+## 6. Sonarr queue rows that won't clear
+`python3 scripts/arr.py get sonarr 'queue?pageSize=500'`. A pack has one row per episode, so group rows by
+`downloadId` first, then read `trackedDownloadState` and `statusMessages`.
+- **"One or more episodes expected in this release were not imported or missing":** compare the pack's files with
+  `GET episode?seriesId=`. The `hasFile` inside a queue row can be wrong. Either the pack has fewer episodes than
+  Sonarr expects or one file holds two episodes (map it, section 5). Report episodes the pack lacks as still missing.
+- **"Episode has a TBA title and recently aired":** `arr.sonarr('command', {'name': 'RefreshSeries', 'seriesId': N}, 'POST')`
+  usually fetches the title, then the same call with `{'name': 'ProcessMonitoredDownloads'}` imports it.
+- Clear rows only once every episode the pack holds has a file, and ask first. This keeps the torrent seeding:
+  `cd scripts; python3 -c "import arr; arr.sonarr('queue/bulk?removeFromClient=false&blocklist=false&skipRedownload=true&changeCategory=false', {'ids': [1, 2]}, 'DELETE')"`
+  with the rows' `id` values. Look again after a few minutes: a row that returns still has a cause.
+
+## 7. Delete (after approval only)
 - Torrent and data: `arr.deluge('core.remove_torrent', [hash, True])`, then check the paths are gone.
 - Loose files: keep only the approved lines of the orphans output, then `cut -f2 orphans-approved.tsv > approved.txt`
   (one path per line) and on the storage host
   `while IFS= read -r p; do [ -f "$p" ] && [ "$(stat -c %h "$p")" = 1 ] && rm -f -- "$p"; done < approved.txt`.
   Then remove metadata folders left empty: `find /mnt/media/torrents -depth -type d -name '@eaDir' -empty -delete`.
 
-## 7. Report
+## 8. Report
 Space freed = deleted torrent data + deleted loose files, minus new downloads (hardlink imports cost nothing).
 Series completed = series whose missing count went from above 0 to 0; save `GET series` before you start to compare.
 
 ## Tests
 `python3 tests/test_manual_import.py` (offline, fake arr): rejects skipped unless `--force`, no-target files never
-sent, release type passed through, import verified.
+sent, release type passed through, `--episode-ids` mapping and its refusals, import verified.
 
 ## Related tools
 For unattended queue and stalled-download cleanup use Cleanuparr. For quality profiles use Recyclarr.
