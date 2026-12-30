@@ -1,0 +1,6 @@
+{
+  "_comment": "Copy to shows.json. Keys are show ratingKeys; lines = title in caps, <=10 chars per line for the big size; col = tint, acc = accent (0xRRGGBB); hero = frame index 0-8 picked from the contact sheet; footer is optional.",
+  "123456": {"section": 6, "hero": 4, "lines": ["BACKYARD", "SCIENCE"], "tag": "Experiments you can try at home",
+             "col": "0x1B5E20", "acc": "0xFFD54F", "studio": "Backyard Science", "footer": "Web Series",
+             "summary": "Two friends test kitchen-table experiments and explain what happened. Short episodes for curious kids."}
+}
